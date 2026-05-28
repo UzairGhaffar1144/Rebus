@@ -39,6 +39,13 @@ public class Options
     public static readonly TimeSpan DefaultTransportReceiveErrorCooldownTime = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// This is the default maximum number of due messages fetched per <c>DueMessagesSender</c>
+    /// polling cycle when the configured timeout manager implements
+    /// <see cref="Rebus.Timeouts.ITimeoutManagerWithBatching"/>.
+    /// </summary>
+    public const int DefaultDueMessagesBatchSize = 1000;
+
+    /// <summary>
     /// Configures the number of workers. If thread-based workers are used, this is the number of threads that will be created.
     /// This number should be less than or equal to <see cref="MaxParallelism"/>.
     /// </summary>
@@ -69,6 +76,15 @@ public class Options
     /// Gets/sets the time to pause, when the transport experiences an error during receive.
     /// </summary>
     public TimeSpan TransportReceiveErrorCooldownTime { get; set; } = DefaultTransportReceiveErrorCooldownTime;
+
+    /// <summary>
+    /// Gets/sets the maximum number of due messages fetched per <c>DueMessagesSender</c>
+    /// polling cycle when the configured timeout manager implements
+    /// <see cref="Rebus.Timeouts.ITimeoutManagerWithBatching"/>.
+    /// Has no effect when the timeout manager does not implement that interface.
+    /// Defaults to <see cref="DefaultDueMessagesBatchSize"/> (1000).
+    /// </summary>
+    public int DueMessagesBatchSize { get; set; } = DefaultDueMessagesBatchSize;
 
     /// <summary>
     /// Gets/sets the address to use if an external timeout manager is to be used

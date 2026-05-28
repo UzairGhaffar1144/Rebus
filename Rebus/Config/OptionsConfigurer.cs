@@ -86,6 +86,32 @@ public class OptionsConfigurer
     }
 
     /// <summary>
+    /// Configures the maximum number of due messages fetched and dispatched per
+    /// <c>DueMessagesSender</c> polling cycle when the configured
+    /// <see cref="ITimeoutManager"/> implements
+    /// <see cref="Rebus.Timeouts.ITimeoutManagerWithBatching"/>.
+    /// <para>
+    /// Limiting the batch size helps handle
+    /// backlog of deferred messages has accumulated (e.g. after a prolonged outage).
+    /// Combined with <see cref="SetDueTimeoutsPollInterval"/>, this controls the
+    /// effective drain rate: <c>batchSize / pollInterval</c> messages per second.
+    /// </para>
+    /// Has no effect when the timeout manager does not implement
+    /// <see cref="Rebus.Timeouts.ITimeoutManagerWithBatching"/>.
+    /// Defaults to <see cref="Options.DefaultDueMessagesBatchSize"/> (1000).
+    /// </summary>
+    public void SetDueMessagesBatchSize(int batchSize)
+    {
+        if (batchSize < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize,
+                $"{nameof(batchSize)} must be at least 1");
+        }
+
+        _options.DueMessagesBatchSize = batchSize;
+    }
+
+    /// <summary>
     /// Sets the default return address to set on outgoing messages
     /// </summary>
     public void SetDefaultReturnAddress(string returnAddress)

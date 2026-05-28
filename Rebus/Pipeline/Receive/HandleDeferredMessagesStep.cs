@@ -11,6 +11,7 @@ using Rebus.Persistence.Throwing;
 using Rebus.Threading;
 using Rebus.Timeouts;
 using Rebus.Transport;
+using System.Collections.ObjectModel;
 
 namespace Rebus.Pipeline.Receive;
 
@@ -78,27 +79,63 @@ public class HandleDeferredMessagesStep : IIncomingStep, IDisposable, IInitializ
 
     async Task TimerElapsed()
     {
+        if (_timeoutManager is ITimeoutManagerWithBatching batchingManager)
+        {
+            await TimerElapsedBatched(batchingManager);
+        }
+        else
+        {
+            await TimerElapsedUnbounded();
+        }
+    }
+
+    /// <summary>
+    /// Fetches at most <see cref="Options.DueMessagesBatchSize"/> due messages per tick and
+    /// dispatches them individually. The next batch is fetched on the following timer tick
+    /// </summary>
+    async Task TimerElapsedBatched(ITimeoutManagerWithBatching batchingManager)
+    {
+        var dueMessages = await batchingManager.GetDueMessages(_options.DueMessagesBatchSize);
+
+        foreach (var dueMessage in dueMessages)
+        {
+            await DispatchDueMessage(dueMessage);
+        }
+    }
+
+    /// <summary>
+    /// Original unbounded dispatch path — preserved exactly for backward compatibility
+    /// with <see cref="ITimeoutManager"/> implementations that do not implement
+    /// <see cref="ITimeoutManagerWithBatching"/>.
+    /// </summary>
+    async Task TimerElapsedUnbounded()
+    {
         using var result = await _timeoutManager.GetDueMessages();
 
         foreach (var dueMessage in result)
         {
-            var transportMessage = dueMessage.ToTransportMessage();
-            var returnAddress = transportMessage.Headers[Headers.DeferredRecipient];
-
-            _log.Debug("Sending due message {messageLabel} to {queueName}",
-                transportMessage.GetMessageLabel(),
-                returnAddress);
-
-            using (var scope = new RebusTransactionScope())
-            {
-                await _transport.Send(returnAddress, transportMessage, scope.TransactionContext);
-                await scope.CompleteAsync();
-            }
-
-            await dueMessage.MarkAsCompleted();
+            await DispatchDueMessage(dueMessage);
         }
 
         await result.Complete();
+    }
+
+    async Task DispatchDueMessage(DueMessage dueMessage)
+    {
+        var transportMessage = dueMessage.ToTransportMessage();
+        var returnAddress = transportMessage.Headers[Headers.DeferredRecipient];
+
+        _log.Debug("Sending due message {messageLabel} to {queueName}",
+            transportMessage.GetMessageLabel(),
+            returnAddress);
+
+        using (var scope = new RebusTransactionScope())
+        {
+            await _transport.Send(returnAddress, transportMessage, scope.TransactionContext);
+            await scope.CompleteAsync();
+        }
+
+        await dueMessage.MarkAsCompleted();
     }
 
     /// <summary>
